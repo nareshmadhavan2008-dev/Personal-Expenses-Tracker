@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import sqlite3
+import os
 from datetime import date
 
 # Page Configuration
@@ -10,8 +11,15 @@ st.set_page_config(
     layout="wide"
 )
 
+# Create Database Folder
+os.makedirs("database", exist_ok=True)
+
 # Database Connection
-conn = sqlite3.connect("database/expenses.db", check_same_thread=False)
+conn = sqlite3.connect(
+    "database/expenses.db",
+    check_same_thread=False
+)
+
 cursor = conn.cursor()
 
 # Create Table
@@ -24,22 +32,24 @@ CREATE TABLE IF NOT EXISTS expenses (
 )
 """)
 
-# Add date column if an older database does not have it
+# Add date column for older databases
 cursor.execute("PRAGMA table_info(expenses)")
 columns = [column[1] for column in cursor.fetchall()]
 
 if "expense_date" not in columns:
-    cursor.execute("ALTER TABLE expenses ADD COLUMN expense_date TEXT")
+    cursor.execute(
+        "ALTER TABLE expenses ADD COLUMN expense_date TEXT"
+    )
 
 conn.commit()
 
-# App Title
+# Application Title
 st.title("💰 Personal Expense Tracker")
-st.write("Track and manage your daily expenses easily.")
+st.write("Manage your daily expenses easily.")
 
 st.divider()
 
-# Add Expense Section
+# Add Expense
 st.header("➕ Add New Expense")
 
 col1, col2 = st.columns(2)
@@ -57,13 +67,17 @@ with col2:
         ["Food", "Travel", "Shopping", "Education", "Bills", "Others"]
     )
 
-expense_date = st.date_input("Select Date", value=date.today())
+expense_date = st.date_input(
+    "Select Date",
+    value=date.today()
+)
 
 if st.button("Add Expense"):
     if amount > 0:
         cursor.execute(
             """
-            INSERT INTO expenses (amount, category, expense_date)
+            INSERT INTO expenses
+            (amount, category, expense_date)
             VALUES (?, ?, ?)
             """,
             (amount, category, expense_date.isoformat())
@@ -76,29 +90,30 @@ if st.button("Add Expense"):
 
 st.divider()
 
-# Fetch Expense Data
+# Fetch Data
 df = pd.read_sql_query(
     "SELECT * FROM expenses ORDER BY id DESC",
     conn
 )
 
-# Dashboard Summary
+# Dashboard
 st.header("📊 Expense Dashboard")
 
 total_expense = df["amount"].sum() if not df.empty else 0
-total_records = len(df)
+total_transactions = len(df)
 
 col1, col2 = st.columns(2)
 
 col1.metric("Total Expense", f"₹{total_expense:,.2f}")
-col2.metric("Total Transactions", total_records)
+col2.metric("Total Transactions", total_transactions)
 
 st.divider()
 
-# All Expense Details
+# Expense Details
 st.header("📋 All Expense Details")
 
 if not df.empty:
+
     st.dataframe(df, use_container_width=True)
 
     # CSV Download
@@ -114,11 +129,9 @@ if not df.empty:
     # Delete Expense
     st.subheader("🗑️ Delete Expense")
 
-    expense_ids = df["id"].tolist()
-
     selected_id = st.selectbox(
         "Select Expense ID",
-        expense_ids
+        df["id"].tolist()
     )
 
     if st.button("Delete Selected Expense"):
@@ -150,6 +163,7 @@ st.divider()
 st.header("📅 Monthly Expense Report")
 
 if not df.empty:
+
     df["expense_date"] = pd.to_datetime(
         df["expense_date"],
         errors="coerce"
@@ -158,8 +172,11 @@ if not df.empty:
     valid_dates = df.dropna(subset=["expense_date"]).copy()
 
     if not valid_dates.empty:
+
         valid_dates["month"] = (
-            valid_dates["expense_date"].dt.to_period("M").astype(str)
+            valid_dates["expense_date"]
+            .dt.to_period("M")
+            .astype(str)
         )
 
         monthly_data = (
@@ -169,15 +186,17 @@ if not df.empty:
         st.bar_chart(monthly_data)
 
         st.subheader("Monthly Summary")
+
         st.dataframe(
             monthly_data.reset_index(),
             use_container_width=True
         )
-    else:
-        st.info("No dated expenses available for monthly report.")
 
-# Footer
+    else:
+        st.info("No dated expenses available.")
+
 st.divider()
+
 st.caption("Personal Expense Tracker | Python Capstone Project")
 
 conn.close()
